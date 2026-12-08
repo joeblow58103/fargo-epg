@@ -6,15 +6,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
 
       - name: Download EPG
         run: |
@@ -24,6 +32,7 @@ jobs:
 
       - name: Filter Fargo channels
         run: |
+          mkdir -p public
           python3 <<'PY'
           import gzip
           import xml.etree.ElementTree as ET
@@ -63,7 +72,7 @@ jobs:
               raise RuntimeError("No guide data found")
 
           ET.ElementTree(output).write(
-              "fargo.xml",
+              "public/fargo.xml",
               encoding="utf-8",
               xml_declaration=True
           )
@@ -72,12 +81,10 @@ jobs:
           print("Programs:", programs)
           PY
 
-      - name: Save updated EPG
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add fargo.xml
-          if ! git diff --cached --quiet; then
-            git commit -m "Update Fargo TV guide"
-            git push
-          fi
+      - name: Upload EPG
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Publish EPG
+        uses: actions/deploy-pages@v4
